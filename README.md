@@ -8,25 +8,7 @@ We provide the launcher, checkpoint handling, camera controls, memory management
 
 ## How the model fits together
 
-```mermaid
-flowchart TD
-    P["Scene prompt"] --> T["UMT5-XXL · cache text features"]
-    I["Reference image"] --> E["Wan2.2 VAE encoder · first latent"]
-    A["Keyboard / mouse or offline pose"] --> C["Camera poses + action IDs"]
-    C --> M["Select history by view overlap<br/>12 recent + 4 retrieved latents at capacity"]
-    H["Latent and camera history"] --> M
-    M --> K["Rebuild visual K/V once per chunk<br/>Skip for the first chunk"]
-    T --> K
-    T --> D["WorldPlay WAN-5B DiT<br/>30 blocks × 4 denoising steps"]
-    E -->|"Fixed first slot in chunk 0"| D
-    C -->|"PRoPE + action embedding"| D
-    K -->|"Reuse across all 4 steps"| D
-    N["Gaussian noise"] --> D
-    D --> L["4 latent slots"]
-    L -->|"Store for next chunk"| H
-    L --> V["Stateful Wan2.2 VAE decoder"]
-    V --> O["1280 × 704 RGB · 13 frames first, then 16<br/>Browser + MP4"]
-```
+[![WorldPlay inference: text, a reference image and camera controls guide four DiT denoising steps. The VAE decodes the current chunk while its latents and poses are stored for future view-based retrieval.](docs/images/worldplay-overview.svg)](docs/images/worldplay-overview.svg)
 
 The same DiT weights handle history reconstruction and denoising. Only the current chunk is decoded. The next chunk retrieves stored latents, not the rendered RGB frames.
 
