@@ -1,0 +1,5 @@
+This repository contains independent integration scripts for Tencent HY-WorldPlay.
+The unmodified upstream project is referenced by a Git submodule.
+See HY-WorldPlay/License.txt for the upstream agreement and use restrictions.
+
+Tencent HY-WorldPlay is licensed under the Tencent HY-WorldPlay Community License Agreement, Copyright © 2025 Tencent. All Rights Reserved. The trademark rights of “Tencent Hunyuan” are owned by Tencent or its affiliate.

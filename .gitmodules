@@ -1,0 +1,3 @@
+[submodule "HY-WorldPlay"]
+	path = HY-WorldPlay
+	url = https://github.com/Tencent-Hunyuan/HY-WorldPlay.git

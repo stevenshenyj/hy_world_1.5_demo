@@ -1,0 +1,245 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>HY-World 1.5 interactive world</title>
+<style>
+  :root { color-scheme: dark; --bg: #0f1115; --panel: #181b22; --line: #2a2f3a; --text: #e6e8ec; --dim: #9aa3b2; --accent: #ed1c24; }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 14px/1.45 system-ui, sans-serif; background: var(--bg); color: var(--text); }
+  header { padding: 10px 16px; border-bottom: 1px solid var(--line); display: flex; gap: 16px; align-items: baseline; flex-wrap: wrap; }
+  header h1 { font-size: 16px; margin: 0; }
+  header span { color: var(--dim); }
+  main { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 16px; padding: 16px; }
+  @media (max-width: 1000px) { main { grid-template-columns: 1fr; } }
+  .stage { position: relative; background: #000; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; aspect-ratio: 1280 / 704; touch-action: none; cursor: grab; }
+  .stage canvas { width: 100%; height: 100%; display: block; }
+  .pill { position: absolute; left: 12px; top: 12px; padding: 6px 10px; border-radius: 999px; background: rgba(0, 0, 0, .65); max-width: calc(100% - 24px); }
+  .pill.busy::before { content: ""; display: inline-block; width: 8px; height: 8px; margin-right: 8px; border-radius: 50%; background: var(--accent); animation: pulse 1s infinite; }
+  @keyframes pulse { 50% { opacity: .25; } }
+  .keys { position: absolute; left: 12px; bottom: 12px; display: grid; grid-template-columns: repeat(7, 34px); grid-auto-rows: 34px; gap: 4px; }
+  .key { display: grid; place-items: center; border-radius: 6px; background: rgba(0, 0, 0, .6); border: 1px solid #444; color: #bbb; font-weight: 600; user-select: none; }
+  .key.down { background: #fff; color: #000; }
+  .key.applied { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent); }
+  .stats { position: absolute; right: 12px; bottom: 12px; padding: 8px 10px; border-radius: 6px; background: rgba(0, 0, 0, .65); font: 12px/1.5 ui-monospace, monospace; white-space: pre; }
+  aside { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 14px; display: flex; flex-direction: column; gap: 12px; }
+  aside h2 { font-size: 13px; margin: 0; color: var(--dim); text-transform: uppercase; letter-spacing: .04em; }
+  .scenes { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; }
+  .scenes button { padding: 0; border: 2px solid transparent; border-radius: 6px; overflow: hidden; background: none; cursor: pointer; aspect-ratio: 16 / 9; }
+  .scenes button.picked { border-color: var(--accent); }
+  .scenes img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  textarea, input[type=number] { width: 100%; background: var(--bg); color: var(--text); border: 1px solid var(--line); border-radius: 6px; padding: 8px; font: inherit; }
+  textarea { height: 120px; resize: vertical; }
+  .row { display: flex; gap: 8px; align-items: center; }
+  .row > * { flex: 1; }
+  button.action { padding: 9px 12px; border-radius: 6px; border: 1px solid var(--line); background: #242936; color: var(--text); font: inherit; cursor: pointer; }
+  button.primary { background: var(--accent); border-color: var(--accent); font-weight: 600; }
+  button:disabled { opacity: .45; cursor: default; }
+  .hint { color: var(--dim); font-size: 12px; }
+  label.check { display: flex; gap: 8px; align-items: center; }
+</style>
+</head>
+<body>
+<header>
+  <h1>HY-World 1.5 (WorldPlay) interactive world</h1>
+  <span id="device">connecting…</span>
+</header>
+<main>
+  <div class="stage" id="stage">
+    <canvas id="view" width="1280" height="704"></canvas>
+    <div class="pill" id="status">Connecting…</div>
+    <div class="keys" id="keys"></div>
+    <div class="stats" id="stats" hidden></div>
+  </div>
+  <aside>
+    <h2>Start view</h2>
+    <div class="scenes" id="scenes"></div>
+    <div class="row">
+      <button class="action" id="upload">Upload image…</button>
+      <button class="action" id="textOnly">Text only</button>
+      <input type="file" id="file" accept="image/*" hidden>
+    </div>
+    <div class="hint" id="source"></div>
+    <h2>Scene description</h2>
+    <textarea id="prompt" placeholder="Describe the world"></textarea>
+    <div class="row">
+      <label class="hint" for="seed" style="flex: 0 0 auto">Seed</label>
+      <input type="number" id="seed" value="0">
+    </div>
+    <div class="row">
+      <button class="action primary" id="start" disabled>Start world</button>
+      <button class="action" id="stop" disabled>Stop</button>
+    </div>
+    <button class="action" id="continue" hidden>Continue from this view</button>
+    <label class="check"><input type="checkbox" id="evolve"> Keep generating while no key is held</label>
+    <div class="hint">
+      <b>W / S</b> forward, back · <b>A / D</b> strafe · <b>← / →</b> turn · <b>↑ / ↓</b> look up, down.
+      Or drag on the picture to turn. Keys are read once per chunk (16 frames); a red outline marks
+      the keys used for the chunk being generated.
+    </div>
+  </aside>
+</main>
+<script>
+const $ = (id) => document.getElementById(id);
+const canvas = $("view"), context = canvas.getContext("2d");
+const KEYS = [
+  ["KeyW", "W", 2, 1, "forward", 1], ["KeyA", "A", 1, 2, "right", -1], ["KeyS", "S", 2, 2, "forward", -1], ["KeyD", "D", 3, 2, "right", 1],
+  ["ArrowUp", "↑", 6, 1, "pitch", 1], ["ArrowLeft", "←", 5, 2, "yaw", -1], ["ArrowDown", "↓", 6, 2, "pitch", -1], ["ArrowRight", "→", 7, 2, "yaw", 1],
+];
+const MOVE_WORDS = { forward: ["back", "forward"], right: ["strafe left", "strafe right"], yaw: ["turn left", "turn right"], pitch: ["look down", "look up"] };
+const keyCells = {}, pressed = new Set();
+let socket, info, source = { scene: null, image: null }, drag = { yaw: 0, pitch: 0 };
+let frames = [], decoding = Promise.resolve(), generatingSince = 0, lastSent = "", running = false, world = 0;
+
+for (const [code, label, column, row] of KEYS) {
+  const cell = document.createElement("div");
+  cell.className = "key"; cell.textContent = label; cell.style.gridColumn = column; cell.style.gridRow = row;
+  $("keys").append(cell); keyCells[code] = cell;
+}
+
+function currentMove() {
+  const move = { forward: 0, right: 0, yaw: drag.yaw, pitch: drag.pitch };
+  for (const [code, , , , axis, sign] of KEYS) if (pressed.has(code)) move[axis] += sign;
+  for (const axis in move) move[axis] = Math.sign(move[axis]);
+  return move;
+}
+function describe(move) {
+  const parts = Object.keys(MOVE_WORDS).filter((axis) => move[axis]).map((axis) => MOVE_WORDS[axis][move[axis] > 0 ? 1 : 0]);
+  return parts.length ? parts.join(" + ") : "hold still";
+}
+function sendKeys() {
+  for (const [code] of KEYS) keyCells[code].classList.toggle("down", pressed.has(code));
+  const message = JSON.stringify({ type: "keys", ...currentMove() });
+  if (message !== lastSent && socket?.readyState === WebSocket.OPEN) { socket.send(message); lastSent = message; }
+}
+function markApplied(move) {
+  for (const [code, , , , axis, sign] of KEYS) keyCells[code].classList.toggle("applied", !!move && move[axis] === sign);
+}
+function setStatus(text, busy = false) { $("status").textContent = text; $("status").classList.toggle("busy", busy); }
+function setRunning(value) {
+  running = value; $("stop").disabled = !value; $("start").textContent = value ? "Restart world" : "Start world";
+}
+
+addEventListener("keydown", (event) => {
+  if (event.target.matches("textarea, input") || !(event.code in keyCells)) return;
+  event.preventDefault(); pressed.add(event.code); sendKeys();
+});
+addEventListener("keyup", (event) => { if (pressed.delete(event.code)) sendKeys(); });
+addEventListener("blur", () => { pressed.clear(); drag = { yaw: 0, pitch: 0 }; sendKeys(); });
+
+let dragStart = null;
+$("stage").addEventListener("pointerdown", (event) => { dragStart = [event.clientX, event.clientY]; $("stage").setPointerCapture(event.pointerId); });
+$("stage").addEventListener("pointermove", (event) => {
+  if (!dragStart) return;
+  const dx = event.clientX - dragStart[0], dy = event.clientY - dragStart[1];
+  drag = { yaw: Math.abs(dx) > 40 ? Math.sign(dx) : 0, pitch: Math.abs(dy) > 40 ? -Math.sign(dy) : 0 };
+  sendKeys();
+});
+for (const name of ["pointerup", "pointercancel"]) $("stage").addEventListener(name, () => { dragStart = null; drag = { yaw: 0, pitch: 0 }; sendKeys(); });
+
+setInterval(() => {
+  const frame = frames.shift();
+  if (frame) { context.drawImage(frame, 0, 0, canvas.width, canvas.height); frame.close(); }
+}, 1000 / 16);
+setInterval(() => {
+  if (generatingSince) $("status").textContent = $("status").textContent.replace(/[\d.]+ s$/, ((performance.now() - generatingSince) / 1000).toFixed(1) + " s");
+}, 100);
+
+function preview(url) {
+  const picture = new Image();
+  picture.onload = () => { if (!running) context.drawImage(picture, 0, 0, canvas.width, canvas.height); };
+  picture.src = url;
+}
+function setSource(next, note) {
+  source = next;
+  for (const button of $("scenes").children) button.classList.toggle("picked", button.dataset.name === next.scene);
+  $("source").textContent = note;
+}
+function pickScene(name) {
+  setSource({ scene: name, image: null }, `Example scene ${name}`);
+  $("prompt").value = info.scenes.find((item) => item.name === name).prompt;
+  preview(`/scenes/${name}`);
+}
+$("upload").onclick = () => $("file").click();
+$("file").onchange = () => {
+  const file = $("file").files[0];
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = () => { setSource({ scene: null, image: reader.result }, `Uploaded ${file.name}; describe it below`); preview(reader.result); };
+  reader.readAsDataURL(file);
+};
+$("textOnly").onclick = () => setSource({ scene: null, image: null }, "No start image: the world is generated from the description alone");
+
+function start(extra = {}) {
+  $("continue").hidden = true;
+  socket.send(JSON.stringify({ type: "start", scene: source.scene, image: source.image, prompt: $("prompt").value, seed: $("seed").value, ...extra }));
+}
+$("start").onclick = () => start();
+$("continue").onclick = () => start({ continue: true, scene: null, image: null });
+$("stop").onclick = () => socket.send(JSON.stringify({ type: "stop" }));
+$("evolve").onchange = () => socket.send(JSON.stringify({ type: "evolve", on: $("evolve").checked }));
+
+function onMessage(message) {
+  if (message.type === "busy") {
+    setStatus("Another browser is controlling this demo. Close it and reload.");
+  } else if (message.type === "starting") {
+    world += 1; frames.forEach((frame) => frame.close()); frames = [];
+    setRunning(true); setStatus("Preparing the world…", true);
+  } else if (message.type === "generating") {
+    generatingSince = performance.now(); markApplied(message.move);
+    setStatus(`Generating: ${describe(message.move)} · 0.0 s`, true);
+  } else if (message.type === "chunk") {
+    generatingSince = 0; markApplied(null);
+    const seconds = message.denoise_seconds + message.decode_seconds;
+    $("stats").hidden = false;
+    $("stats").textContent =
+      `chunk ${message.chunk + 1} of ${info.max_chunks} · ${message.frames} frames\n` +
+      `denoise ${message.denoise_seconds.toFixed(2)} s + decode ${message.decode_seconds.toFixed(2)} s\n` +
+      `${(message.frames / seconds).toFixed(1)} fps generated · ${(message.frames / seconds / info.fps).toFixed(2)}× real time\n` +
+      `peak VRAM ${message.peak_vram_gib} GiB · camera ${message.position.map((v) => v.toFixed(2)).join(", ")}`;
+  } else if (message.type === "waiting") {
+    setStatus("Waiting for input: hold W A S D or the arrow keys");
+  } else if (message.type === "ended") {
+    generatingSince = 0; markApplied(null); setRunning(false);
+    $("continue").hidden = message.reason !== "limit";
+    setStatus(message.reason === "limit" ? "This world reached its length limit. Start again, or continue from this view." : "Stopped. Pick a start view and press Start world.");
+  } else if (message.type === "error") {
+    generatingSince = 0; markApplied(null); setRunning(false); setStatus(message.message);
+  }
+}
+
+async function connect() {
+  info = await (await fetch("/api/info")).json();
+  $("device").textContent = `${info.gpu} · ${info.width}×${info.height} · ${info.fps} fps video · WAN-5B`;
+  for (const scene of info.scenes) {
+    const button = document.createElement("button");
+    button.dataset.name = scene.name; button.title = scene.prompt;
+    const thumbnail = document.createElement("img");
+    thumbnail.src = `/scenes/${scene.name}`; thumbnail.alt = `Example scene ${scene.name}`; thumbnail.loading = "lazy";
+    button.append(thumbnail);
+    button.onclick = () => pickScene(scene.name);
+    $("scenes").append(button);
+  }
+  const requested = new URLSearchParams(location.search).get("scene");
+  const initial = info.scenes.find(scene => scene.name === requested) ?? info.scenes[0];
+  if (initial) pickScene(initial.name);
+  socket = new WebSocket(`${location.protocol === "https:" ? "wss" : "ws"}://${location.host}/ws`);
+  socket.binaryType = "blob";
+  socket.onopen = () => { $("start").disabled = false; setStatus("Ready. Pick a start view and press Start world."); $("evolve").onchange(); };
+  socket.onclose = () => {
+    $("start").disabled = true; setRunning(false); generatingSince = 0;
+    if (!$("status").textContent.startsWith("Another")) setStatus("Disconnected from the server. Reload to reconnect.");
+  };
+  socket.onmessage = (event) => {
+    if (typeof event.data === "string") return onMessage(JSON.parse(event.data));
+    const owner = world;
+    decoding = decoding.then(() => createImageBitmap(event.data)).then((bitmap) => {
+      if (owner === world) frames.push(bitmap); else bitmap.close();
+    });
+  };
+}
+connect().catch(() => setStatus("Cannot reach the server."));
+</script>
+</body>
+</html>

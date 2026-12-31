@@ -1,0 +1,25 @@
+# Runtime deps for the WAN-5B WorldPlay demo on ROCm.
+# Install a matching GPU build of torch and torchvision before these packages.
+numpy
+pillow
+tqdm
+protobuf
+diffusers==0.35.0
+transformers==4.56.0
+accelerate
+safetensors
+huggingface-hub==0.34.0
+peft==0.17.0
+sentencepiece
+ftfy
+regex
+scipy
+einops
+imageio==2.37.0
+imageio-ffmpeg==0.6.0
+loguru
+aiohttp
+cloudpickle
+remote-pdb
+pyyaml
+filelock
