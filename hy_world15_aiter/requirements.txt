@@ -1,0 +1,8 @@
+-r ../requirements.txt
+# Use the ROCm Triton that ships with your PyTorch build.
+setuptools
+packaging
+pybind11
+ninja
+pandas
+psutil

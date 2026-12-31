@@ -1,3 +1,6 @@
 [submodule "HY-WorldPlay"]
 	path = HY-WorldPlay
 	url = https://github.com/Tencent-Hunyuan/HY-WorldPlay.git
+[submodule "third_party/aiter"]
+	path = third_party/aiter
+	url = https://github.com/ROCm/aiter.git

@@ -1,4 +1,6 @@
-# HY-World 1.5 demo — WAN-5B PyTorch reference
+# HY-World 1.5 demo — RDNA 4 optimization experiments
+
+This is `rnda4_optimization`. See the [AITER setup, parallel strategies and profiling guide](hy_world15_aiter/README.md). The original reference commands remain available below. For a CUDA / RTX 5090 comparison, use [main](https://github.com/stevenshenyj/hy_world_1.5_demo/tree/main) without AITER.
 
 Independent integration of [Tencent HY-WorldPlay](https://github.com/Tencent-Hunyuan/HY-WorldPlay) for interactive image-to-video inference. The `main` branch runs a single GPU, eager PyTorch, BF16, PyTorch SDPA and the original 4-step distilled generator. The `rnda4_optimization` branch adds opt-in RDNA 4 / AITER experiments.
 
